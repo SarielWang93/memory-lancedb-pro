@@ -75,6 +75,10 @@ function escapeSqlLiteral(value: string): string {
   return value.replace(/'/g, "''");
 }
 
+function hasColumn(row: any, key: string): boolean {
+  return !!row && Object.prototype.hasOwnProperty.call(row, key);
+}
+
 // ============================================================================
 // Storage Path Validation
 // ============================================================================
@@ -376,12 +380,12 @@ export class MemoryStore {
     return {
       id: row.id as string,
       text: row.text as string,
-      vector: Array.from(row.vector as Iterable<number>),
+      vector: row.vector ? Array.from(row.vector as Iterable<number>) : [],
       category: row.category as MemoryEntry["category"],
       scope: (row.scope as string | undefined) ?? "global",
-      importance: Number(row.importance),
-      timestamp: Number(row.timestamp),
-      metadata: (row.metadata as string) || "{}",
+      importance: Number.isFinite(Number(row.importance)) ? Number(row.importance) : 0.7,
+      timestamp: hasColumn(row, "timestamp") && Number.isFinite(Number(row.timestamp)) ? Number(row.timestamp) : 0,
+      metadata: hasColumn(row, "metadata") && typeof row.metadata === "string" ? row.metadata : "{}",
     };
   }
 
@@ -430,12 +434,12 @@ export class MemoryStore {
         entry: {
           id: row.id as string,
           text: row.text as string,
-          vector: row.vector as number[],
+          vector: row.vector ? Array.from(row.vector as Iterable<number>) : [],
           category: row.category as MemoryEntry["category"],
           scope: rowScope,
-          importance: Number(row.importance),
-          timestamp: Number(row.timestamp),
-          metadata: (row.metadata as string) || "{}",
+          importance: Number.isFinite(Number(row.importance)) ? Number(row.importance) : 0.7,
+          timestamp: hasColumn(row, "timestamp") && Number.isFinite(Number(row.timestamp)) ? Number(row.timestamp) : 0,
+          metadata: hasColumn(row, "metadata") && typeof row.metadata === "string" ? row.metadata : "{}",
         },
         score,
       });
@@ -498,12 +502,12 @@ export class MemoryStore {
           entry: {
             id: row.id as string,
             text: row.text as string,
-            vector: row.vector as number[],
+            vector: row.vector ? Array.from(row.vector as Iterable<number>) : [],
             category: row.category as MemoryEntry["category"],
             scope: rowScope,
-            importance: Number(row.importance),
-            timestamp: Number(row.timestamp),
-            metadata: (row.metadata as string) || "{}",
+            importance: Number.isFinite(Number(row.importance)) ? Number(row.importance) : 0.7,
+            timestamp: hasColumn(row, "timestamp") && Number.isFinite(Number(row.timestamp)) ? Number(row.timestamp) : 0,
+            metadata: hasColumn(row, "metadata") && typeof row.metadata === "string" ? row.metadata : "{}",
           },
           score: normalizedScore,
         });
@@ -597,18 +601,10 @@ export class MemoryStore {
       query = query.where(conditions.join(" AND "));
     }
 
-    // Fetch all matching rows (no pre-limit) so app-layer sort is correct across full dataset
-    const results = await query
-      .select([
-        "id",
-        "text",
-        "category",
-        "scope",
-        "importance",
-        "timestamp",
-        "metadata",
-      ])
-      .toArray();
+    // Fetch all matching rows (no pre-limit) so app-layer sort is correct across full dataset.
+    // Avoid explicit column selection here because older tables may not have
+    // timestamp/metadata/scope columns yet.
+    const results = await query.toArray();
 
     return results
       .map(
@@ -618,9 +614,9 @@ export class MemoryStore {
           vector: [], // Don't include vectors in list results for performance
           category: row.category as MemoryEntry["category"],
           scope: (row.scope as string | undefined) ?? "global",
-          importance: Number(row.importance),
-          timestamp: Number(row.timestamp),
-          metadata: (row.metadata as string) || "{}",
+          importance: Number.isFinite(Number(row.importance)) ? Number(row.importance) : 0.7,
+          timestamp: hasColumn(row, "timestamp") && Number.isFinite(Number(row.timestamp)) ? Number(row.timestamp) : 0,
+          metadata: hasColumn(row, "metadata") && typeof row.metadata === "string" ? row.metadata : "{}",
         }),
       )
       .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
@@ -697,16 +693,6 @@ export class MemoryStore {
     } else {
       // Prefix match
       const all = await this.table!.query()
-        .select([
-          "id",
-          "text",
-          "vector",
-          "category",
-          "scope",
-          "importance",
-          "timestamp",
-          "metadata",
-        ])
         .limit(1000)
         .toArray();
       rows = all.filter((r: any) => (r.id as string).startsWith(id));
@@ -735,12 +721,12 @@ export class MemoryStore {
     const updated: MemoryEntry = {
       id: row.id as string,
       text: updates.text ?? (row.text as string),
-      vector: updates.vector ?? Array.from(row.vector as Iterable<number>),
+      vector: updates.vector ?? (row.vector ? Array.from(row.vector as Iterable<number>) : []),
       category: updates.category ?? (row.category as MemoryEntry["category"]),
       scope: rowScope,
-      importance: updates.importance ?? Number(row.importance),
-      timestamp: Number(row.timestamp), // preserve original
-      metadata: updates.metadata ?? ((row.metadata as string) || "{}"),
+      importance: updates.importance ?? (Number.isFinite(Number(row.importance)) ? Number(row.importance) : 0.7),
+      timestamp: hasColumn(row, "timestamp") && Number.isFinite(Number(row.timestamp)) ? Number(row.timestamp) : Date.now(),
+      metadata: updates.metadata ?? (hasColumn(row, "metadata") && typeof row.metadata === "string" ? row.metadata : "{}"),
     };
 
     // LanceDB doesn't support in-place update; delete + re-add

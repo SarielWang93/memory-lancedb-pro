@@ -26,6 +26,7 @@
   "license": "MIT",
   "dependencies": {
     "@lancedb/lancedb": "^0.26.2",
+    "@lancedb/lancedb-darwin-x64": "^0.22.3",
     "@sinclair/typebox": "0.34.48",
     "openai": "^6.21.0"
   },

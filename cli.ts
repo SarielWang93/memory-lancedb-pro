@@ -43,7 +43,10 @@ function clampInt(value: number, min: number, max: number): number {
 function formatMemory(memory: any, index?: number): string {
   const prefix = index !== undefined ? `${index + 1}. ` : "";
   const id = memory?.id ? String(memory.id) : "unknown";
-  const date = new Date(memory.timestamp || memory.createdAt || Date.now()).toISOString().split('T')[0];
+  const ts = Number(memory?.timestamp ?? memory?.createdAt ?? 0);
+  const date = ts > 0
+    ? new Date(ts).toISOString().split('T')[0]
+    : 'unknown-date';
   const fullText = String(memory.text || "");
   const text = fullText.slice(0, 100) + (fullText.length > 100 ? "..." : "");
   return `${prefix}[${id}] [${memory.category}:${memory.scope}] ${text} (${date})`;
@@ -511,8 +514,7 @@ export function registerMemoryCLI(program: Command, context: CLIContext): void {
         const table = await db.openTable("memories");
 
         let query = table
-          .query()
-          .select(["id", "text", "category", "scope", "importance", "timestamp", "metadata"]);
+          .query();
 
         if (limit) query = query.limit(limit);
 

@@ -693,10 +693,12 @@ export class MemoryRetriever {
 
     const now = Date.now();
     const boosted = results.map((r) => {
-      const ts =
-        r.entry.timestamp && r.entry.timestamp > 0 ? r.entry.timestamp : now;
-      const ageDays = (now - ts) / 86_400_000;
-      const boost = Math.exp(-ageDays / recencyHalfLifeDays) * recencyWeight;
+      const ts = r.entry.timestamp && r.entry.timestamp > 0 ? r.entry.timestamp : 0;
+      const hasTrustedTimestamp = ts > 0;
+      const ageDays = hasTrustedTimestamp ? (now - ts) / 86_400_000 : 0;
+      const boost = hasTrustedTimestamp
+        ? Math.exp(-ageDays / recencyHalfLifeDays) * recencyWeight
+        : 0;
       return {
         ...r,
         score: clamp01(r.score + boost, r.score),
@@ -774,9 +776,9 @@ export class MemoryRetriever {
 
     const now = Date.now();
     const decayed = results.map((r) => {
-      const ts =
-        r.entry.timestamp && r.entry.timestamp > 0 ? r.entry.timestamp : now;
-      const ageDays = (now - ts) / 86_400_000;
+      const ts = r.entry.timestamp && r.entry.timestamp > 0 ? r.entry.timestamp : 0;
+      const hasTrustedTimestamp = ts > 0;
+      const ageDays = hasTrustedTimestamp ? (now - ts) / 86_400_000 : 0;
 
       // Access reinforcement: frequently recalled memories decay slower
       const { accessCount, lastAccessedAt } = parseAccessMetadata(
@@ -790,8 +792,11 @@ export class MemoryRetriever {
         this.config.maxHalfLifeMultiplier,
       );
 
+      // Missing/unknown timestamps should be neutral: no recency bonus, no staleness penalty.
       // floor at 0.5: even very old entries keep at least 50% of their score
-      const factor = 0.5 + 0.5 * Math.exp(-ageDays / effectiveHL);
+      const factor = hasTrustedTimestamp
+        ? 0.5 + 0.5 * Math.exp(-ageDays / effectiveHL)
+        : 1;
       return {
         ...r,
         score: clamp01(r.score * factor, r.score * 0.5),
